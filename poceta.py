@@ -9,7 +9,7 @@ ALTO_TOTAL   = Z_CUELLO + ALTO_POCETA  # 660
 LADO_POCETA  = 300    # lado exterior arriba (30/11: antes 400)
 GRAVA_BAJO_BORDE = 15 # grava de río grande hasta 1,5 cm bajo el borde
 LADO_BASE    = 200    # lado de la columna en el piso
-LADO_CUELLO  = 100    # sección en el cruce
+LADO_CUELLO  = 160    # sección en el cruce (30/11: antes 100)
 ESP_PARED    = 30     # espesor perpendicular de la pared de la poceta
 FONDO_LADO   = 120    # fondo plano interior
 TUBO_D       = 48.3   # PVC sanitaria 1 1/2"
@@ -18,7 +18,7 @@ TUBO_Z_SAL   = -200   # profundidad del codo
 REJ_D, REJ_E = 100, 8                  # plato de la rejilla
 REJ_CUERPO_D, REJ_CUERPO_L = 60, 40
 VAR_D        = 6.35   # varilla 1/4"
-VAR_OFF      = 33     # distancia del eje a cada varilla (x e y)
+VAR_OFF      = 50     # distancia del eje a cada varilla (x e y)
 VAR_Z0 = 30           # sin pedestal (30/11): arranca con 3 cm de recubrimiento
 
 # ---------------- GEOMETRÍA DERIVADA ----------------
@@ -27,7 +27,7 @@ off_h = ESP_PARED * math.sqrt(1 + pend**2)
 int_top = LADO_POCETA/2 - off_h
 z_fondo = ALTO_TOTAL - (int_top - FONDO_LADO/2) / pend
 pend_col = (LADO_BASE/2 - LADO_CUELLO/2) / Z_CUELLO
-VAR_Z1 = round(z_fondo - 30)
+VAR_Z1 = round(z_fondo - 25)
 
 def quad(a, b, c, d): return [a, b, c, a, c, d]
 
@@ -62,13 +62,14 @@ def cyl(p0, p1, r, n=20):
         t += [tuple(p0), A[j], A[i]]; t += [tuple(p1), B[i], B[j]]
     return t
 
-def poceta():
-    O_bot, O_top = sq(Z_CUELLO, LADO_CUELLO/2), sq(ALTO_TOTAL, LADO_POCETA/2)
+def poceta():  # columna + poceta en un solo sólido (una fundida)
+    B, O_bot, O_top = sq(0, LADO_BASE/2), sq(Z_CUELLO, LADO_CUELLO/2), sq(ALTO_TOTAL, LADO_POCETA/2)
     I_top, I_bot = sq(ALTO_TOTAL, int_top), sq(z_fondo, FONDO_LADO/2)
-    t = quad(O_bot[3], O_bot[2], O_bot[1], O_bot[0]) + quad(*I_bot)
+    t = quad(B[3], B[2], B[1], B[0]) + quad(*I_bot)
     for i in range(4):
         j = (i+1) % 4
-        t += quad(O_bot[i], O_bot[j], O_top[j], O_top[i])      # cara exterior
+        t += quad(B[i], B[j], O_bot[j], O_bot[i])              # columna
+        t += quad(O_bot[i], O_bot[j], O_top[j], O_top[i])      # cara exterior poceta
         t += quad(O_top[i], O_top[j], I_top[j], I_top[i])      # corona
         t += quad(I_top[i], I_top[j], I_bot[j], I_bot[i])      # cara interior
     return t
@@ -91,7 +92,7 @@ hg = int_top - pend*GRAVA_BAJO_BORDE
 grava_t = [] 
 z0g = z_fondo + 8
 grava_t += [tuple(v) for v in []]
-grava_t = frustum(z0g, FONDO_LADO/2 + pend*8, zg, hg)
+grava_t = frustum(z0g, FONDO_LADO/2 + pend*8 - 3, zg, hg - 3)
 for k in range(22):
     rr = random.uniform(18, 30)
     x, y = random.uniform(-hg+rr, hg-rr), random.uniform(-hg+rr, hg-rr)
@@ -100,15 +101,13 @@ for k in range(22):
 # Tubo: de la rejilla al codo y salida (+x, por confirmar)
 z_tubo_top = z_fondo - REJ_CUERPO_L
 piezas = [
- dict(cod="POC", nom="Poceta (pirámide invertida)", mat="Concreto", t=poceta(),
-      info={"Lado arriba": f"{LADO_POCETA} mm", "Lado cuello": f"{LADO_CUELLO} mm", "Alto": f"{ALTO_TOTAL-Z_CUELLO} mm",
+ dict(cod="POC", nom="Poceta y columna (una fundida)", mat="Concreto", t=poceta(),
+      info={"Lado arriba": f"{LADO_POCETA} mm", "Lado cuello": f"{LADO_CUELLO} mm", "Alto poceta": f"{ALTO_TOTAL-Z_CUELLO} mm", "Lado base columna": f"{LADO_BASE} mm", "Cuello a": f"{Z_CUELLO} mm",
             "Pared": f"{ESP_PARED} mm", "Fondo plano": f"{FONDO_LADO}×{FONDO_LADO} mm a {z_fondo:.0f} mm",
             "Volumen agua al borde": f"{(ALTO_TOTAL-z_fondo)/3*((2*int_top)**2+FONDO_LADO**2+2*int_top*FONDO_LADO)/1e6:.1f} L"}),
  dict(cod="GRA", nom="Grava de río grande", mat="Grava", t=grava_t,
       info={"Tamaño": "1 1/2\" a 2 1/2\" (40-60 mm)", "Nivel": f"{GRAVA_BAJO_BORDE} mm bajo el borde",
             "Volumen": f"{(zg-z0g)/3*((2*hg)**2+(FONDO_LADO+2*pend*8)**2+2*hg*(FONDO_LADO+2*pend*8))/1e6:.1f} L"}),
- dict(cod="COL", nom="Columna (pirámide)", mat="Concreto", t=frustum(0, LADO_BASE/2, Z_CUELLO, LADO_CUELLO/2),
-      info={"Lado base": f"{LADO_BASE} mm", "Lado cuello": f"{LADO_CUELLO} mm", "Alto visible": f"{Z_CUELLO} mm"}),
  dict(cod="REJ", nom="Rejilla metálica", mat="Metal", t=cyl((0,0,z_fondo),(0,0,z_fondo+REJ_E),REJ_D/2)+cyl((0,0,z_tubo_top),(0,0,z_fondo),REJ_CUERPO_D/2),
       info={"Plato": f"Ø{REJ_D} mm", "Salida": "1 1/2\""}),
  dict(cod="TUB", nom="Tubo PVC sanitaria 1 1/2\"", mat="PVC",
