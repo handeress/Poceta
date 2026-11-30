@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Suesca - Poceta 3D V1</title>
+<style>
+html,body{margin:0;height:100%;font-family:system-ui,sans-serif;background:#f4f3ef;color:#222;overflow:hidden}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+#bar{position:fixed;top:8px;left:8px;right:8px;display:flex;flex-wrap:wrap;gap:6px}
+button{border:1px solid #bbb;background:#fff;border-radius:8px;padding:7px 10px;font-size:14px}
+button.off{opacity:.45}
+#panel{position:fixed;left:8px;bottom:8px;max-width:calc(100% - 16px);background:#fff;border:1px solid #ccc;border-radius:10px;padding:8px 10px;font-size:13px;max-height:40%;overflow:auto}
+#panel b{font-size:14px}
+#lista{display:none}
+#lista div{padding:4px 0;border-bottom:1px solid #eee}
+</style></head><body>
+<canvas id="c"></canvas>
+<div id="bar">
+<button data-v="iso">3D</button><button data-v="fr">Frontal</button><button data-v="la">Lateral</button><button data-v="pl">Planta</button>
+<button id="bl">Piezas</button><span id="mats"></span>
+</div>
+<div id="panel"><div id="ficha">Toca una pieza</div><div id="lista"></div></div>
+<script>
+const D=__DATA__;
+const COL={Concreto:[.72,.71,.68],Metal:[.55,.58,.62],PVC:[.93,.93,.9],Hierro:[.6,.25,.15]};
+const cv=document.getElementById('c'),gl=cv.getContext('webgl',{antialias:true,preserveDrawingBuffer:true});
+const vs=`attribute vec3 p;attribute vec3 n;uniform mat4 M;varying vec3 vn;void main(){vn=n;gl_Position=M*vec4(p,1.);}`;
+const fs=`precision mediump float;varying vec3 vn;uniform vec3 c;uniform float a;uniform float pick;void main(){if(pick>.5){gl_FragColor=vec4(c,1.);return;}vec3 l=normalize(vec3(.5,.8,.6));float d=max(dot(normalize(vn),l),0.)*.6+.4;gl_FragColor=vec4(c*d,a);}`;
+function sh(t,s){const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);return o}
+const pr=gl.createProgram();gl.attachShader(pr,sh(gl.VERTEX_SHADER,vs));gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,fs));gl.linkProgram(pr);gl.useProgram(pr);
+const aP=gl.getAttribLocation(pr,'p'),aN=gl.getAttribLocation(pr,'n'),uM=gl.getUniformLocation(pr,'M'),uC=gl.getUniformLocation(pr,'c'),uA=gl.getUniformLocation(pr,'a'),uK=gl.getUniformLocation(pr,'pick');
+let mn=[1e9,1e9,1e9],mx=[-1e9,-1e9,-1e9];
+D.forEach((d,i)=>{const v=d.v,n=new Float32Array(v.length);
+ for(let k=0;k<v.length;k+=9){const ax=v[k+3]-v[k],ay=v[k+4]-v[k+1],az=v[k+5]-v[k+2],bx=v[k+6]-v[k],by=v[k+7]-v[k+1],bz=v[k+8]-v[k+2];
+  let nx=ay*bz-az*by,ny=az*bx-ax*bz,nz=ax*by-ay*bx,l=Math.hypot(nx,ny,nz)||1;for(let j=0;j<3;j++){n[k+j*3]=nx/l;n[k+j*3+1]=ny/l;n[k+j*3+2]=nz/l}}
+ for(let k=0;k<v.length;k+=3)for(let j=0;j<3;j++){mn[j]=Math.min(mn[j],v[k+j]);mx[j]=Math.max(mx[j],v[k+j])}
+ d.bp=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,d.bp);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(v),gl.STATIC_DRAW);
+ d.bn=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,d.bn);gl.bufferData(gl.ARRAY_BUFFER,n,gl.STATIC_DRAW);d.cnt=v.length/3;d.on=true;d.id=i+1;});
+const ctr=[0,(mn[1]+mx[1])/2,0],R=Math.hypot(mx[0]-mn[0],mx[1]-mn[1],mx[2]-mn[2]);
+let yaw=.7,pit=.35,dist=R*1.4,sel=null;const hide={};
+function mul(a,b){const r=new Array(16);for(let i=0;i<4;i++)for(let j=0;j<4;j++){let s=0;for(let k=0;k<4;k++)s+=a[k*4+j]*b[i*4+k];r[i*4+j]=s}return r}
+function mat(){const w=cv.width,h=cv.height,as=w/h,f=1/Math.tan(.45),nr=dist*.05,fr=dist*4;
+ const P=[f/as,0,0,0,0,f,0,0,0,0,(fr+nr)/(nr-fr),-1,0,0,2*fr*nr/(nr-fr),0];
+ const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pit),sp=Math.sin(pit);
+ const Ry=[cy,0,-sy,0,0,1,0,0,sy,0,cy,0,0,0,0,1],Rx=[1,0,0,0,0,cp,sp,0,0,-sp,cp,0,0,0,0,1];
+ const T=[1,0,0,0,0,1,0,0,0,0,1,0,-ctr[0],-ctr[1],-ctr[2],1],V=[1,0,0,0,0,1,0,0,0,0,1,0,0,0,-dist,1];
+ return mul(P,mul(V,mul(Rx,mul(Ry,T))))}
+function draw(pick){const dp=window.devicePixelRatio||1;if(cv.width!=cv.clientWidth*dp){cv.width=cv.clientWidth*dp;cv.height=cv.clientHeight*dp}
+ gl.viewport(0,0,cv.width,cv.height);gl.clearColor(pick?0:.957,pick?0:.953,pick?0:.937,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+ gl.enable(gl.DEPTH_TEST);gl.uniformMatrix4fv(uM,false,mat());gl.uniform1f(uK,pick?1:0);
+ D.forEach(d=>{if(!d.on||hide[d.mat])return;let c=COL[d.mat];if(pick)c=[d.id/255,0,0];else if(sel==d)c=[.95,.55,.2];
+  gl.uniform3fv(uC,c);gl.uniform1f(uA,1);gl.bindBuffer(gl.ARRAY_BUFFER,d.bp);gl.vertexAttribPointer(aP,3,gl.FLOAT,false,0,0);gl.enableVertexAttribArray(aP);
+  gl.bindBuffer(gl.ARRAY_BUFFER,d.bn);gl.vertexAttribPointer(aN,3,gl.FLOAT,false,0,0);gl.enableVertexAttribArray(aN);gl.drawArrays(gl.TRIANGLES,0,d.cnt)})}
+function ficha(d){sel=d;document.getElementById('ficha').innerHTML=d?`<b>${d.cod}</b> ${d.nom}<br>`+Object.entries(d.info).map(([k,v])=>`${k}: ${v}`).join('<br>')+`<br>Material: ${d.mat}`:'Toca una pieza';draw()}
+function pick(x,y){draw(true);const dp=window.devicePixelRatio||1,px=new Uint8Array(4);gl.readPixels(x*dp,cv.height-y*dp,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);ficha(D.find(d=>d.id==px[0])||null)}
+let pts={},moved=0,pd0=0;
+cv.onpointerdown=e=>{pts[e.pointerId]=[e.clientX,e.clientY];moved=0;cv.setPointerCapture(e.pointerId)};
+cv.onpointermove=e=>{if(!pts[e.pointerId])return;const ks=Object.keys(pts);
+ if(ks.length==1){const[px,py]=pts[e.pointerId];yaw+=(e.clientX-px)*.01;pit=Math.max(-1.5,Math.min(1.5,pit+(e.clientY-py)*.01));moved+=Math.abs(e.clientX-px)+Math.abs(e.clientY-py)}
+ pts[e.pointerId]=[e.clientX,e.clientY];
+ if(ks.length==2){const a=pts[ks[0]],b=pts[ks[1]],d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(pd0)dist*=pd0/d;pd0=d;moved=99}draw()};
+cv.onpointerup=e=>{if(moved<6&&Object.keys(pts).length==1)pick(e.clientX,e.clientY);delete pts[e.pointerId];pd0=0};
+cv.onwheel=e=>{dist*=e.deltaY>0?1.1:.9;draw();e.preventDefault()};
+document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{const v=b.dataset.v;[yaw,pit]=v=='fr'?[0,0]:v=='la'?[Math.PI/2,0]:v=='pl'?[0,1.5]:[.7,.35];draw()});
+const ms=document.getElementById('mats');Object.keys(COL).forEach(m=>{const b=document.createElement('button');b.textContent=m;b.onclick=()=>{hide[m]=!hide[m];b.classList.toggle('off');draw()};ms.appendChild(b)});
+const li=document.getElementById('lista');D.forEach(d=>{const r=document.createElement('div');r.textContent=d.cod+' · '+d.nom;r.onclick=()=>ficha(d);li.appendChild(r)});
+document.getElementById('bl').onclick=()=>{li.style.display=li.style.display=='block'?'none':'block'};
+onresize=()=>draw();draw();
+</script></body></html>

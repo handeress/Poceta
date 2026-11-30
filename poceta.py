@@ -1,0 +1,166 @@
+# Poceta agua lluvia - Cabaña Suesca. Modelo paramétrico (mm).
+# Genera: poceta.ifc (IFC4) y visor/index.html (WebGL propio, sin librerías).
+import json, math, uuid, os
+
+# ---------------- PARÁMETROS (mm) ----------------
+ALTO_TOTAL   = 800    # piso a borde de la poceta
+LADO_POCETA  = 400    # lado exterior arriba
+LADO_BASE    = 200    # lado de la columna en el piso
+LADO_CUELLO  = 100    # sección en el cruce
+Z_CUELLO     = 450    # altura del cuello (del croquis)
+ESP_PARED    = 30     # espesor perpendicular de la pared de la poceta
+FONDO_LADO   = 120    # fondo plano interior
+PED_LADO, PED_ALTO = 300, 300          # pedestal enterrado
+TUBO_D       = 48.3   # PVC sanitaria 1 1/2"
+TUBO_SALIDA  = 300    # tramo horizontal después del codo
+TUBO_Z_SAL   = -200   # profundidad del codo
+REJ_D, REJ_E = 100, 8                  # plato de la rejilla
+REJ_CUERPO_D, REJ_CUERPO_L = 60, 40
+VAR_D        = 6.35   # varilla 1/4"
+VAR_OFF      = 33     # distancia del eje a cada varilla (x e y)
+VAR_Z0, VAR_Z1 = -150, 520
+
+# ---------------- GEOMETRÍA DERIVADA ----------------
+pend = (LADO_POCETA/2 - LADO_CUELLO/2) / (ALTO_TOTAL - Z_CUELLO)      # horiz/vert poceta
+off_h = ESP_PARED * math.sqrt(1 + pend**2)
+int_top = LADO_POCETA/2 - off_h
+z_fondo = ALTO_TOTAL - (int_top - FONDO_LADO/2) / pend
+pend_col = (LADO_BASE/2 - LADO_CUELLO/2) / Z_CUELLO
+
+def quad(a, b, c, d): return [a, b, c, a, c, d]
+
+def sq(z, h): return [(-h, -h, z), (h, -h, z), (h, h, z), (-h, h, z)]
+
+def frustum(z0, h0, z1, h1):
+    A, B = sq(z0, h0), sq(z1, h1); t = []
+    t += quad(A[3], A[2], A[1], A[0]); t += quad(*B)
+    for i in range(4):
+        j = (i + 1) % 4; t += quad(A[i], A[j], B[j], B[i])
+    return t
+
+def box(x0, y0, z0, x1, y1, z1):
+    p = [(x0,y0,z0),(x1,y0,z0),(x1,y1,z0),(x0,y1,z0),(x0,y0,z1),(x1,y0,z1),(x1,y1,z1),(x0,y1,z1)]
+    f = [(3,2,1,0),(4,5,6,7),(0,1,5,4),(1,2,6,5),(2,3,7,6),(3,0,4,7)]
+    t = []
+    for a,b,c,d in f: t += quad(p[a],p[b],p[c],p[d])
+    return t
+
+def cyl(p0, p1, r, n=20):
+    p0, p1 = list(p0), list(p1)
+    ax = [p1[i]-p0[i] for i in range(3)]; L = math.sqrt(sum(v*v for v in ax)); ax = [v/L for v in ax]
+    u = [0,0,1] if abs(ax[2]) < .9 else [1,0,0]
+    v1 = [ax[1]*u[2]-ax[2]*u[1], ax[2]*u[0]-ax[0]*u[2], ax[0]*u[1]-ax[1]*u[0]]
+    m = math.sqrt(sum(v*v for v in v1)); v1 = [v/m for v in v1]
+    v2 = [ax[1]*v1[2]-ax[2]*v1[1], ax[2]*v1[0]-ax[0]*v1[2], ax[0]*v1[1]-ax[1]*v1[0]]
+    ring = lambda c: [tuple(c[k] + r*(math.cos(2*math.pi*i/n)*v1[k] + math.sin(2*math.pi*i/n)*v2[k]) for k in range(3)) for i in range(n)]
+    A, B = ring(p0), ring(p1); t = []
+    for i in range(n):
+        j = (i+1) % n
+        t += quad(A[i], A[j], B[j], B[i])
+        t += [tuple(p0), A[j], A[i]]; t += [tuple(p1), B[i], B[j]]
+    return t
+
+def poceta():
+    O_bot, O_top = sq(Z_CUELLO, LADO_CUELLO/2), sq(ALTO_TOTAL, LADO_POCETA/2)
+    I_top, I_bot = sq(ALTO_TOTAL, int_top), sq(z_fondo, FONDO_LADO/2)
+    t = quad(O_bot[3], O_bot[2], O_bot[1], O_bot[0]) + quad(*I_bot)
+    for i in range(4):
+        j = (i+1) % 4
+        t += quad(O_bot[i], O_bot[j], O_top[j], O_top[i])      # cara exterior
+        t += quad(O_top[i], O_top[j], I_top[j], I_top[i])      # corona
+        t += quad(I_top[i], I_top[j], I_bot[j], I_bot[i])      # cara interior
+    return t
+
+# Tubo: de la rejilla al codo y salida (+x, por confirmar)
+z_tubo_top = z_fondo - REJ_CUERPO_L
+piezas = [
+ dict(cod="POC", nom="Poceta (pirámide invertida)", mat="Concreto", t=poceta(),
+      info={"Lado arriba": f"{LADO_POCETA} mm", "Lado cuello": f"{LADO_CUELLO} mm", "Alto": f"{ALTO_TOTAL-Z_CUELLO} mm",
+            "Pared": f"{ESP_PARED} mm", "Fondo plano": f"{FONDO_LADO}×{FONDO_LADO} mm a {z_fondo:.0f} mm",
+            "Volumen agua al borde": f"{(ALTO_TOTAL-z_fondo)/3*((2*int_top)**2+FONDO_LADO**2+2*int_top*FONDO_LADO)/1e6:.1f} L"}),
+ dict(cod="COL", nom="Columna (pirámide)", mat="Concreto", t=frustum(0, LADO_BASE/2, Z_CUELLO, LADO_CUELLO/2),
+      info={"Lado base": f"{LADO_BASE} mm", "Lado cuello": f"{LADO_CUELLO} mm", "Alto visible": f"{Z_CUELLO} mm"}),
+ dict(cod="PED", nom="Pedestal enterrado", mat="Concreto", t=box(-PED_LADO/2,-PED_LADO/2,-PED_ALTO,PED_LADO/2,PED_LADO/2,0),
+      info={"Medidas": f"{PED_LADO}×{PED_LADO}×{PED_ALTO} mm"}),
+ dict(cod="REJ", nom="Rejilla metálica", mat="Metal", t=cyl((0,0,z_fondo),(0,0,z_fondo+REJ_E),REJ_D/2)+cyl((0,0,z_tubo_top),(0,0,z_fondo),REJ_CUERPO_D/2),
+      info={"Plato": f"Ø{REJ_D} mm", "Salida": "1 1/2\""}),
+ dict(cod="TUB", nom="Tubo PVC sanitaria 1 1/2\"", mat="PVC",
+      t=cyl((0,0,z_tubo_top),(0,0,TUBO_Z_SAL),TUBO_D/2)+cyl((0,0,TUBO_Z_SAL),(TUBO_SALIDA,0,TUBO_Z_SAL),TUBO_D/2),
+      info={"Diámetro ext.": f"{TUBO_D} mm", "Vertical": f"{z_tubo_top-TUBO_Z_SAL:.0f} mm", "Horizontal": f"{TUBO_SALIDA} mm (dirección por confirmar)"}),
+]
+for k,(sx,sy) in enumerate([(1,1),(-1,1),(-1,-1),(1,-1)]):
+    piezas.append(dict(cod=f"VAR{k+1}", nom="Varilla 1/4\"", mat="Hierro",
+        t=cyl((sx*VAR_OFF,sy*VAR_OFF,VAR_Z0),(sx*VAR_OFF,sy*VAR_OFF,VAR_Z1),VAR_D/2,10),
+        info={"Largo": f"{VAR_Z1-VAR_Z0} mm", "Recubrimiento en cuello": f"{LADO_CUELLO/2-VAR_OFF-VAR_D/2:.0f} mm"}))
+
+# ---------------- REVISIÓN ----------------
+rev = []
+def half_ext(z):  # semi-lado exterior del concreto a la altura z
+    if z <= 0: return PED_LADO/2
+    if z <= Z_CUELLO: return LADO_BASE/2 - pend_col*z
+    return LADO_CUELLO/2 + pend*(z - Z_CUELLO)
+for z in range(0, VAR_Z1+1, 10):
+    c = half_ext(z) - VAR_OFF - VAR_D/2
+    if c < 10: rev.append(f"Varilla con recubrimiento {c:.0f} mm a z={z}")
+gap = math.hypot(VAR_OFF, VAR_OFF) - TUBO_D/2 - VAR_D/2
+if gap < 10: rev.append(f"Varilla a {gap:.0f} mm del tubo")
+if VAR_Z1 + 10 > z_fondo: rev.append("Varilla entra a la cavidad")
+if REJ_D > FONDO_LADO: rev.append("Rejilla no cabe en el fondo")
+pared_cuello = (LADO_CUELLO - TUBO_D)/2
+resumen = {"z_fondo": round(z_fondo), "int_lado_arriba": round(2*int_top), "pared_cuello_mm": round(pared_cuello,1),
+           "luz_varilla_tubo_mm": round(gap,1), "choques": rev or ["Sin choques"]}
+print(json.dumps(resumen, ensure_ascii=False, indent=1))
+
+# ---------------- IFC4 ----------------
+def gid():
+    c = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_$"; n = uuid.uuid4().int; s = ""
+    for _ in range(22): s = c[n % 64] + s; n //= 64
+    return s
+L = []; nid = [0]
+def e(txt): nid[0] += 1; L.append(f"#{nid[0]}={txt};"); return f"#{nid[0]}"
+pt = lambda p: e(f"IFCCARTESIANPOINT(({p[0]:.2f},{p[1]:.2f},{p[2]:.2f}))")
+org = pt((0,0,0)); zd = e("IFCDIRECTION((0.,0.,1.))"); xd = e("IFCDIRECTION((1.,0.,0.))")
+ax = e(f"IFCAXIS2PLACEMENT3D({org},{zd},{xd})")
+ctx = e(f"IFCGEOMETRICREPRESENTATIONCONTEXT($,'Model',3,1.E-05,{ax},$)")
+mm = e("IFCSIUNIT(*,.LENGTHUNIT.,.MILLI.,.METRE.)"); un = e(f"IFCUNITASSIGNMENT(({mm}))")
+proj = e(f"IFCPROJECT('{gid()}',$,'Suesca - Poceta',$,$,$,$,({ctx}),{un})")
+lp = e(f"IFCLOCALPLACEMENT($,{ax})")
+site = e(f"IFCSITE('{gid()}',$,'Lote',$,$,{lp},$,$,.ELEMENT.,$,$,$,$,$)")
+e(f"IFCRELAGGREGATES('{gid()}',$,$,$,{proj},({site}))")
+els = []
+for p in piezas:
+    ptsmap = {}; faces = []
+    tr = p["t"]
+    for i in range(0, len(tr), 3):
+        ids = []
+        for v in tr[i:i+3]:
+            k = tuple(round(c, 2) for c in v)
+            if k not in ptsmap: ptsmap[k] = pt(k)
+            ids.append(ptsmap[k])
+        if len(set(ids)) < 3: continue
+        lpoly = e(f"IFCPOLYLOOP(({','.join(ids)}))"); fb = e(f"IFCFACEOUTERBOUND({lpoly},.T.)")
+        faces.append(e(f"IFCFACE(({fb}))"))
+    sh = e(f"IFCCLOSEDSHELL(({','.join(faces)}))"); br = e(f"IFCFACETEDBREP({sh})")
+    rep = e(f"IFCSHAPEREPRESENTATION({ctx},'Body','Brep',({br}))"); ps = e(f"IFCPRODUCTDEFINITIONSHAPE($,$,({rep}))")
+    cls = {"Concreto":"IFCBUILDINGELEMENTPROXY","Metal":"IFCFLOWTERMINAL","PVC":"IFCFLOWSEGMENT","Hierro":"IFCREINFORCINGBAR"}[p["mat"]]
+    if cls == "IFCREINFORCINGBAR":
+        el = e(f"IFCREINFORCINGBAR('{gid()}',$,'{p['cod']}','{p['nom']}',$,{lp},{ps},$,$,6.35,$,$,$,.MAIN.,$)")
+    elif cls == "IFCBUILDINGELEMENTPROXY":
+        el = e(f"IFCBUILDINGELEMENTPROXY('{gid()}',$,'{p['cod']}','{p['nom']}',$,{lp},{ps},$,$)")
+    else:
+        el = e(f"{cls}('{gid()}',$,'{p['cod']}','{p['nom']}',$,{lp},{ps},$)")
+    props = [e(f"IFCPROPERTYSINGLEVALUE('{k}',$,IFCLABEL('{v}'),$)") for k, v in list(p["info"].items()) + [("Material", p["mat"])]]
+    pset = e(f"IFCPROPERTYSET('{gid()}',$,'Andres_Pieza',$,({','.join(props)}))")
+    e(f"IFCRELDEFINESBYPROPERTIES('{gid()}',$,$,$,({el}),{pset})")
+    els.append(el)
+e(f"IFCRELCONTAINEDINSPATIALSTRUCTURE('{gid()}',$,$,$,({','.join(els)}),{site})")
+hdr = "ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION(('ViewDefinition [ReferenceView]'),'2;1');\nFILE_NAME('poceta.ifc','2026-11-30T12:00:00',(''),(''),'','','');\nFILE_SCHEMA(('IFC4'));\nENDSEC;\nDATA;\n"
+base = os.path.dirname(os.path.abspath(__file__))
+open(os.path.join(base, "poceta.ifc"), "w").write(hdr + "\n".join(L) + "\nENDSEC;\nEND-ISO-10303-21;\n")
+
+# ---------------- VISOR ----------------
+data = [dict(cod=p["cod"], nom=p["nom"], mat=p["mat"], info=p["info"],
+             v=[round(c, 1) for tri in p["t"] for c in (tri[0], tri[2], -tri[1])]) for p in piezas]
+tpl = open(os.path.join(base, "visor_tpl.html")).read()
+os.makedirs(os.path.join(base, "visor"), exist_ok=True)
+open(os.path.join(base, "visor", "index.html"), "w").write(tpl.replace("__DATA__", json.dumps(data, ensure_ascii=False, separators=(",", ":"))))
