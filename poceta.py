@@ -3,14 +3,14 @@
 import json, math, uuid, os
 
 # ---------------- PARÁMETROS (mm) ----------------
-ALTO_TOTAL   = 800    # piso a borde de la poceta
+Z_CUELLO     = 450    # altura del cuello (del croquis)
+ALTO_POCETA  = round((800-450)*0.6)   # -40 % (30/11): 210
+ALTO_TOTAL   = Z_CUELLO + ALTO_POCETA  # 660
 LADO_POCETA  = 400    # lado exterior arriba
 LADO_BASE    = 200    # lado de la columna en el piso
 LADO_CUELLO  = 100    # sección en el cruce
-Z_CUELLO     = 450    # altura del cuello (del croquis)
 ESP_PARED    = 30     # espesor perpendicular de la pared de la poceta
 FONDO_LADO   = 120    # fondo plano interior
-PED_LADO, PED_ALTO = 300, 300          # pedestal enterrado
 TUBO_D       = 48.3   # PVC sanitaria 1 1/2"
 TUBO_SALIDA  = 300    # tramo horizontal después del codo
 TUBO_Z_SAL   = -200   # profundidad del codo
@@ -18,7 +18,7 @@ REJ_D, REJ_E = 100, 8                  # plato de la rejilla
 REJ_CUERPO_D, REJ_CUERPO_L = 60, 40
 VAR_D        = 6.35   # varilla 1/4"
 VAR_OFF      = 33     # distancia del eje a cada varilla (x e y)
-VAR_Z0, VAR_Z1 = -150, 520
+VAR_Z0 = 30           # sin pedestal (30/11): arranca con 3 cm de recubrimiento
 
 # ---------------- GEOMETRÍA DERIVADA ----------------
 pend = (LADO_POCETA/2 - LADO_CUELLO/2) / (ALTO_TOTAL - Z_CUELLO)      # horiz/vert poceta
@@ -26,6 +26,7 @@ off_h = ESP_PARED * math.sqrt(1 + pend**2)
 int_top = LADO_POCETA/2 - off_h
 z_fondo = ALTO_TOTAL - (int_top - FONDO_LADO/2) / pend
 pend_col = (LADO_BASE/2 - LADO_CUELLO/2) / Z_CUELLO
+VAR_Z1 = round(z_fondo - 30)
 
 def quad(a, b, c, d): return [a, b, c, a, c, d]
 
@@ -80,8 +81,6 @@ piezas = [
             "Volumen agua al borde": f"{(ALTO_TOTAL-z_fondo)/3*((2*int_top)**2+FONDO_LADO**2+2*int_top*FONDO_LADO)/1e6:.1f} L"}),
  dict(cod="COL", nom="Columna (pirámide)", mat="Concreto", t=frustum(0, LADO_BASE/2, Z_CUELLO, LADO_CUELLO/2),
       info={"Lado base": f"{LADO_BASE} mm", "Lado cuello": f"{LADO_CUELLO} mm", "Alto visible": f"{Z_CUELLO} mm"}),
- dict(cod="PED", nom="Pedestal enterrado", mat="Concreto", t=box(-PED_LADO/2,-PED_LADO/2,-PED_ALTO,PED_LADO/2,PED_LADO/2,0),
-      info={"Medidas": f"{PED_LADO}×{PED_LADO}×{PED_ALTO} mm"}),
  dict(cod="REJ", nom="Rejilla metálica", mat="Metal", t=cyl((0,0,z_fondo),(0,0,z_fondo+REJ_E),REJ_D/2)+cyl((0,0,z_tubo_top),(0,0,z_fondo),REJ_CUERPO_D/2),
       info={"Plato": f"Ø{REJ_D} mm", "Salida": "1 1/2\""}),
  dict(cod="TUB", nom="Tubo PVC sanitaria 1 1/2\"", mat="PVC",
@@ -96,7 +95,6 @@ for k,(sx,sy) in enumerate([(1,1),(-1,1),(-1,-1),(1,-1)]):
 # ---------------- REVISIÓN ----------------
 rev = []
 def half_ext(z):  # semi-lado exterior del concreto a la altura z
-    if z <= 0: return PED_LADO/2
     if z <= Z_CUELLO: return LADO_BASE/2 - pend_col*z
     return LADO_CUELLO/2 + pend*(z - Z_CUELLO)
 for z in range(0, VAR_Z1+1, 10):

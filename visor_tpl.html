@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<title>Suesca - Poceta 3D V1</title>
+<title>Suesca - Poceta 3D V2</title>
 <style>
 html,body{margin:0;height:100%;font-family:system-ui,sans-serif;background:#f4f3ef;color:#222;overflow:hidden}
 canvas{display:block;width:100%;height:100%;touch-action:none}
@@ -15,18 +15,18 @@ button.off{opacity:.45}
 <canvas id="c"></canvas>
 <div id="bar">
 <button data-v="iso">3D</button><button data-v="fr">Frontal</button><button data-v="la">Lateral</button><button data-v="pl">Planta</button>
-<button id="bl">Piezas</button><span id="mats"></span>
+<button id="bc">Corte</button><button id="bl">Piezas</button><span id="mats"></span>
 </div>
 <div id="panel"><div id="ficha">Toca una pieza</div><div id="lista"></div></div>
 <script>
 const D=__DATA__;
 const COL={Concreto:[.72,.71,.68],Metal:[.55,.58,.62],PVC:[.93,.93,.9],Hierro:[.6,.25,.15]};
 const cv=document.getElementById('c'),gl=cv.getContext('webgl',{antialias:true,preserveDrawingBuffer:true});
-const vs=`attribute vec3 p;attribute vec3 n;uniform mat4 M;varying vec3 vn;void main(){vn=n;gl_Position=M*vec4(p,1.);}`;
-const fs=`precision mediump float;varying vec3 vn;uniform vec3 c;uniform float a;uniform float pick;void main(){if(pick>.5){gl_FragColor=vec4(c,1.);return;}vec3 l=normalize(vec3(.5,.8,.6));float d=max(dot(normalize(vn),l),0.)*.6+.4;gl_FragColor=vec4(c*d,a);}`;
+const vs=`attribute vec3 p;attribute vec3 n;uniform mat4 M;varying vec3 vn;varying vec3 wp;void main(){vn=n;wp=p;gl_Position=M*vec4(p,1.);}`;
+const fs=`precision mediump float;varying vec3 vn;varying vec3 wp;uniform vec3 c;uniform float a;uniform float pick;uniform float cut;uniform vec3 cc;void main(){if(cut>.5&&wp.z>0.)discard;if(pick>.5){gl_FragColor=vec4(c,1.);return;}if(!gl_FrontFacing){float h=mod(gl_FragCoord.x+gl_FragCoord.y,8.)<2.?.75:1.;gl_FragColor=vec4(cc*h,1.);return;}vec3 l=normalize(vec3(.5,.8,.6));float d=max(dot(normalize(vn),l),0.)*.6+.4;gl_FragColor=vec4(c*d,a);}`;
 function sh(t,s){const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);return o}
 const pr=gl.createProgram();gl.attachShader(pr,sh(gl.VERTEX_SHADER,vs));gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,fs));gl.linkProgram(pr);gl.useProgram(pr);
-const aP=gl.getAttribLocation(pr,'p'),aN=gl.getAttribLocation(pr,'n'),uM=gl.getUniformLocation(pr,'M'),uC=gl.getUniformLocation(pr,'c'),uA=gl.getUniformLocation(pr,'a'),uK=gl.getUniformLocation(pr,'pick');
+const aP=gl.getAttribLocation(pr,'p'),aN=gl.getAttribLocation(pr,'n'),uM=gl.getUniformLocation(pr,'M'),uC=gl.getUniformLocation(pr,'c'),uA=gl.getUniformLocation(pr,'a'),uK=gl.getUniformLocation(pr,'pick'),uX=gl.getUniformLocation(pr,'cut'),uCC=gl.getUniformLocation(pr,'cc');const CUT={Concreto:[.85,.5,.4],Metal:[.35,.38,.45],PVC:[.98,.98,.95],Hierro:[.35,.1,.05]};let corte=false;
 let mn=[1e9,1e9,1e9],mx=[-1e9,-1e9,-1e9];
 D.forEach((d,i)=>{const v=d.v,n=new Float32Array(v.length);
  for(let k=0;k<v.length;k+=9){const ax=v[k+3]-v[k],ay=v[k+4]-v[k+1],az=v[k+5]-v[k+2],bx=v[k+6]-v[k],by=v[k+7]-v[k+1],bz=v[k+8]-v[k+2];
@@ -45,9 +45,9 @@ function mat(){const w=cv.width,h=cv.height,as=w/h,f=1/Math.tan(.45),nr=dist*.05
  return mul(P,mul(V,mul(Rx,mul(Ry,T))))}
 function draw(pick){const dp=window.devicePixelRatio||1;if(cv.width!=cv.clientWidth*dp){cv.width=cv.clientWidth*dp;cv.height=cv.clientHeight*dp}
  gl.viewport(0,0,cv.width,cv.height);gl.clearColor(pick?0:.957,pick?0:.953,pick?0:.937,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
- gl.enable(gl.DEPTH_TEST);gl.uniformMatrix4fv(uM,false,mat());gl.uniform1f(uK,pick?1:0);
+ gl.enable(gl.DEPTH_TEST);gl.uniformMatrix4fv(uM,false,mat());gl.uniform1f(uK,pick?1:0);gl.uniform1f(uX,corte?1:0);
  D.forEach(d=>{if(!d.on||hide[d.mat])return;let c=COL[d.mat];if(pick)c=[d.id/255,0,0];else if(sel==d)c=[.95,.55,.2];
-  gl.uniform3fv(uC,c);gl.uniform1f(uA,1);gl.bindBuffer(gl.ARRAY_BUFFER,d.bp);gl.vertexAttribPointer(aP,3,gl.FLOAT,false,0,0);gl.enableVertexAttribArray(aP);
+  gl.uniform3fv(uC,c);gl.uniform3fv(uCC,CUT[d.mat]);gl.uniform1f(uA,1);gl.bindBuffer(gl.ARRAY_BUFFER,d.bp);gl.vertexAttribPointer(aP,3,gl.FLOAT,false,0,0);gl.enableVertexAttribArray(aP);
   gl.bindBuffer(gl.ARRAY_BUFFER,d.bn);gl.vertexAttribPointer(aN,3,gl.FLOAT,false,0,0);gl.enableVertexAttribArray(aN);gl.drawArrays(gl.TRIANGLES,0,d.cnt)})}
 function ficha(d){sel=d;document.getElementById('ficha').innerHTML=d?`<b>${d.cod}</b> ${d.nom}<br>`+Object.entries(d.info).map(([k,v])=>`${k}: ${v}`).join('<br>')+`<br>Material: ${d.mat}`:'Toca una pieza';draw()}
 function pick(x,y){draw(true);const dp=window.devicePixelRatio||1,px=new Uint8Array(4);gl.readPixels(x*dp,cv.height-y*dp,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);ficha(D.find(d=>d.id==px[0])||null)}
@@ -63,5 +63,5 @@ document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{const v=b.datase
 const ms=document.getElementById('mats');Object.keys(COL).forEach(m=>{const b=document.createElement('button');b.textContent=m;b.onclick=()=>{hide[m]=!hide[m];b.classList.toggle('off');draw()};ms.appendChild(b)});
 const li=document.getElementById('lista');D.forEach(d=>{const r=document.createElement('div');r.textContent=d.cod+' · '+d.nom;r.onclick=()=>ficha(d);li.appendChild(r)});
 document.getElementById('bl').onclick=()=>{li.style.display=li.style.display=='block'?'none':'block'};
-onresize=()=>draw();draw();
+document.getElementById('bc').onclick=e=>{corte=!corte;e.target.style.background=corte?'#f3c9b8':'#fff';draw()};onresize=()=>draw();draw();
 </script></body></html>
