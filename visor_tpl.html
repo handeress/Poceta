@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<title>Suesca - Poceta 3D V2</title>
+<title>Suesca - Poceta 3D V3</title>
 <style>
 html,body{margin:0;height:100%;font-family:system-ui,sans-serif;background:#f4f3ef;color:#222;overflow:hidden}
 canvas{display:block;width:100%;height:100%;touch-action:none}
@@ -20,13 +20,13 @@ button.off{opacity:.45}
 <div id="panel"><div id="ficha">Toca una pieza</div><div id="lista"></div></div>
 <script>
 const D=__DATA__;
-const COL={Concreto:[.72,.71,.68],Metal:[.55,.58,.62],PVC:[.93,.93,.9],Hierro:[.6,.25,.15]};
+const COL={Concreto:[.72,.71,.68],Grava:[.58,.54,.48],Metal:[.55,.58,.62],PVC:[.93,.93,.9],Hierro:[.6,.25,.15]};
 const cv=document.getElementById('c'),gl=cv.getContext('webgl',{antialias:true,preserveDrawingBuffer:true});
 const vs=`attribute vec3 p;attribute vec3 n;uniform mat4 M;varying vec3 vn;varying vec3 wp;void main(){vn=n;wp=p;gl_Position=M*vec4(p,1.);}`;
 const fs=`precision mediump float;varying vec3 vn;varying vec3 wp;uniform vec3 c;uniform float a;uniform float pick;uniform float cut;uniform vec3 cc;void main(){if(cut>.5&&wp.z>0.)discard;if(pick>.5){gl_FragColor=vec4(c,1.);return;}if(!gl_FrontFacing){float h=mod(gl_FragCoord.x+gl_FragCoord.y,8.)<2.?.75:1.;gl_FragColor=vec4(cc*h,1.);return;}vec3 l=normalize(vec3(.5,.8,.6));float d=max(dot(normalize(vn),l),0.)*.6+.4;gl_FragColor=vec4(c*d,a);}`;
 function sh(t,s){const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);return o}
 const pr=gl.createProgram();gl.attachShader(pr,sh(gl.VERTEX_SHADER,vs));gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,fs));gl.linkProgram(pr);gl.useProgram(pr);
-const aP=gl.getAttribLocation(pr,'p'),aN=gl.getAttribLocation(pr,'n'),uM=gl.getUniformLocation(pr,'M'),uC=gl.getUniformLocation(pr,'c'),uA=gl.getUniformLocation(pr,'a'),uK=gl.getUniformLocation(pr,'pick'),uX=gl.getUniformLocation(pr,'cut'),uCC=gl.getUniformLocation(pr,'cc');const CUT={Concreto:[.85,.5,.4],Metal:[.35,.38,.45],PVC:[.98,.98,.95],Hierro:[.35,.1,.05]};let corte=false;
+const aP=gl.getAttribLocation(pr,'p'),aN=gl.getAttribLocation(pr,'n'),uM=gl.getUniformLocation(pr,'M'),uC=gl.getUniformLocation(pr,'c'),uA=gl.getUniformLocation(pr,'a'),uK=gl.getUniformLocation(pr,'pick'),uX=gl.getUniformLocation(pr,'cut'),uCC=gl.getUniformLocation(pr,'cc');const CUT={Concreto:[.85,.5,.4],Grava:[.66,.6,.52],Metal:[.35,.38,.45],PVC:[.98,.98,.95],Hierro:[.35,.1,.05]};let corte=false;
 let mn=[1e9,1e9,1e9],mx=[-1e9,-1e9,-1e9];
 D.forEach((d,i)=>{const v=d.v,n=new Float32Array(v.length);
  for(let k=0;k<v.length;k+=9){const ax=v[k+3]-v[k],ay=v[k+4]-v[k+1],az=v[k+5]-v[k+2],bx=v[k+6]-v[k],by=v[k+7]-v[k+1],bz=v[k+8]-v[k+2];

@@ -6,7 +6,8 @@ import json, math, uuid, os
 Z_CUELLO     = 450    # altura del cuello (del croquis)
 ALTO_POCETA  = round((800-450)*0.6)   # -40 % (30/11): 210
 ALTO_TOTAL   = Z_CUELLO + ALTO_POCETA  # 660
-LADO_POCETA  = 400    # lado exterior arriba
+LADO_POCETA  = 300    # lado exterior arriba (30/11: antes 400)
+GRAVA_BAJO_BORDE = 15 # grava de río grande hasta 1,5 cm bajo el borde
 LADO_BASE    = 200    # lado de la columna en el piso
 LADO_CUELLO  = 100    # sección en el cruce
 ESP_PARED    = 30     # espesor perpendicular de la pared de la poceta
@@ -72,6 +73,30 @@ def poceta():
         t += quad(I_top[i], I_top[j], I_bot[j], I_bot[i])      # cara interior
     return t
 
+def piedra(c, r, n=6, m=8):
+    rx, ry, rz = r
+    P = lambda i, j: (c[0]+rx*math.sin(math.pi*i/n)*math.cos(2*math.pi*j/m), c[1]+ry*math.sin(math.pi*i/n)*math.sin(2*math.pi*j/m), c[2]+rz*math.cos(math.pi*i/n))
+    t = []
+    for i in range(n):
+        for j in range(m):
+            a, b, cc, d = P(i, j), P(i+1, j), P(i+1, j+1), P(i, j+1)
+            t += [a, b, cc] if i < n-1 else [a, b, cc]
+            if 0 < i: t += [a, cc, d]
+    return t
+
+import random
+random.seed(7)
+zg = ALTO_TOTAL - GRAVA_BAJO_BORDE
+hg = int_top - pend*GRAVA_BAJO_BORDE
+grava_t = [] 
+z0g = z_fondo + 8
+grava_t += [tuple(v) for v in []]
+grava_t = frustum(z0g, FONDO_LADO/2 + pend*8, zg, hg)
+for k in range(22):
+    rr = random.uniform(18, 30)
+    x, y = random.uniform(-hg+rr, hg-rr), random.uniform(-hg+rr, hg-rr)
+    grava_t += piedra((x, y, zg + rr*0.15), (rr, rr*random.uniform(.7, 1), rr*.6))
+
 # Tubo: de la rejilla al codo y salida (+x, por confirmar)
 z_tubo_top = z_fondo - REJ_CUERPO_L
 piezas = [
@@ -79,6 +104,9 @@ piezas = [
       info={"Lado arriba": f"{LADO_POCETA} mm", "Lado cuello": f"{LADO_CUELLO} mm", "Alto": f"{ALTO_TOTAL-Z_CUELLO} mm",
             "Pared": f"{ESP_PARED} mm", "Fondo plano": f"{FONDO_LADO}×{FONDO_LADO} mm a {z_fondo:.0f} mm",
             "Volumen agua al borde": f"{(ALTO_TOTAL-z_fondo)/3*((2*int_top)**2+FONDO_LADO**2+2*int_top*FONDO_LADO)/1e6:.1f} L"}),
+ dict(cod="GRA", nom="Grava de río grande", mat="Grava", t=grava_t,
+      info={"Tamaño": "1 1/2\" a 2 1/2\" (40-60 mm)", "Nivel": f"{GRAVA_BAJO_BORDE} mm bajo el borde",
+            "Volumen": f"{(zg-z0g)/3*((2*hg)**2+(FONDO_LADO+2*pend*8)**2+2*hg*(FONDO_LADO+2*pend*8))/1e6:.1f} L"}),
  dict(cod="COL", nom="Columna (pirámide)", mat="Concreto", t=frustum(0, LADO_BASE/2, Z_CUELLO, LADO_CUELLO/2),
       info={"Lado base": f"{LADO_BASE} mm", "Lado cuello": f"{LADO_CUELLO} mm", "Alto visible": f"{Z_CUELLO} mm"}),
  dict(cod="REJ", nom="Rejilla metálica", mat="Metal", t=cyl((0,0,z_fondo),(0,0,z_fondo+REJ_E),REJ_D/2)+cyl((0,0,z_tubo_top),(0,0,z_fondo),REJ_CUERPO_D/2),
@@ -140,7 +168,7 @@ for p in piezas:
         faces.append(e(f"IFCFACE(({fb}))"))
     sh = e(f"IFCCLOSEDSHELL(({','.join(faces)}))"); br = e(f"IFCFACETEDBREP({sh})")
     rep = e(f"IFCSHAPEREPRESENTATION({ctx},'Body','Brep',({br}))"); ps = e(f"IFCPRODUCTDEFINITIONSHAPE($,$,({rep}))")
-    cls = {"Concreto":"IFCBUILDINGELEMENTPROXY","Metal":"IFCFLOWTERMINAL","PVC":"IFCFLOWSEGMENT","Hierro":"IFCREINFORCINGBAR"}[p["mat"]]
+    cls = {"Grava":"IFCBUILDINGELEMENTPROXY","Concreto":"IFCBUILDINGELEMENTPROXY","Metal":"IFCFLOWTERMINAL","PVC":"IFCFLOWSEGMENT","Hierro":"IFCREINFORCINGBAR"}[p["mat"]]
     if cls == "IFCREINFORCINGBAR":
         el = e(f"IFCREINFORCINGBAR('{gid()}',$,'{p['cod']}','{p['nom']}',$,{lp},{ps},$,$,6.35,$,$,$,.MAIN.,$)")
     elif cls == "IFCBUILDINGELEMENTPROXY":
