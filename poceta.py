@@ -3,12 +3,12 @@
 import json, math, uuid, os
 
 # ---------------- PARÁMETROS (mm) ----------------
-Z_CUELLO     = 450    # altura del cuello (del croquis)
+Z_CUELLO     = 300    # columna cuadrada de 30 cm (30/11)
 ALTO_POCETA  = round((800-450)*0.6)   # -40 % (30/11): 210
 ALTO_TOTAL   = Z_CUELLO + ALTO_POCETA  # 660
 LADO_POCETA  = 300    # lado exterior arriba (30/11: antes 400)
 GRAVA_BAJO_BORDE = 15 # grava de río grande hasta 1,5 cm bajo el borde
-LADO_BASE    = 200    # lado de la columna en el piso
+LADO_BASE    = 160    # columna cuadrada 16 cm (30/11)
 LADO_CUELLO  = 160    # sección en el cruce (30/11: antes 100)
 ESP_PARED    = 30     # espesor perpendicular de la pared de la poceta
 FONDO_LADO   = 120    # fondo plano interior
